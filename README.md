@@ -9,10 +9,11 @@
 For Claude Code and Codex, in VS Code and Cursor.
 
 [![Latest release](https://img.shields.io/github/v/release/racha/keepline?style=flat-square&label=release&color=2b6f97)](https://github.com/racha/keepline/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/racha/keepline/total?style=flat-square&label=downloads&color=4a7c59)](https://github.com/racha/keepline/releases)
 [![Tests](https://img.shields.io/github/actions/workflow/status/racha/keepline/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/racha/keepline/actions/workflows/test.yml)
 [![MIT licence](https://img.shields.io/github/license/racha/keepline?style=flat-square&label=licence&color=555)](LICENSE)
 
-[**Download**](https://github.com/racha/keepline/releases/latest) · [Install](#install) · [Timeline](#timeline) · [How it works](#how-it-works) · [Limits](#limits)
+[**Download**](#download) · [Install](#install) · [Timeline](#timeline) · [How it works](#how-it-works) · [Limits](#limits)
 
 <br>
 
@@ -43,11 +44,20 @@ The Timeline lists what each agent changed in the open folder, when, and whether
 - **Make This Change Again** puts back a change you undid.
 - **Restore File to Before/After This Change**, in the right-click menu, sets the whole file back to that moment. The version it replaces is added to the Timeline, so you can revert the restore.
 
+## Download
+
+| | For | File |
+|---|---|---|
+| **Full version** | VS Code and Cursor, with buttons in the code and the floating bar | [**keepline.vsix**](https://github.com/racha/keepline/releases/latest/download/keepline.vsix) |
+| **Store version** | The same without preview APIs, with links above each change | [keepline-store.vsix](https://github.com/racha/keepline/releases/latest/download/keepline-store.vsix) |
+
+These links always give you the newest release. [All releases and their notes](https://github.com/racha/keepline/releases) · [Checksums](https://github.com/racha/keepline/releases/latest/download/checksums.txt)
+
 ## Install
 
 You need [Node.js](https://nodejs.org) on your `PATH`.
 
-1. Download `keepline-<version>.vsix` from the [latest release](https://github.com/racha/keepline/releases/latest).
+1. Download [keepline.vsix](https://github.com/racha/keepline/releases/latest/download/keepline.vsix).
 2. In the Extensions view, open the "..." menu, choose **Install from VSIX** and pick the file.
 3. Keepline asks to show its buttons in your code. Choose **Turn On**, then quit the editor completely and open it again.
 4. Choose **Connect Agents** and tick the ones you use.
@@ -76,7 +86,7 @@ If you choose "Keep Links", Keepline shows links above each change instead. "Kee
 
 <br>
 
-Each release also has `keepline-store-<version>.vsix`. It works without step 3 and is meant for the VS Code Marketplace and Open VSX, where Keepline is not published yet.
+Each release also has [keepline-store.vsix](https://github.com/racha/keepline/releases/latest/download/keepline-store.vsix). It works without step 3 and is meant for the VS Code Marketplace and Open VSX, where Keepline is not published yet.
 
 | | Full version | Store version |
 |---|---|---|
@@ -97,6 +107,21 @@ The links need the `editor.codeLens` setting, which is on by default.
 <br>
 
 Clone this repository and run `node install.js`. It installs Keepline in VS Code and Cursor, turns on the buttons and connects Claude Code and Codex. Codex still asks you to trust the hooks.
+
+</details>
+
+<details>
+<summary><b id="check-a-download">Check a download</b></summary>
+
+<br>
+
+GitHub signs each file with the commit it was built from. With the [GitHub CLI](https://cli.github.com) signed in, run this in the folder with the file:
+
+```bash
+gh attestation verify keepline.vsix --repo racha/keepline
+```
+
+If it passes, the release workflow in this repository built that exact file.
 
 </details>
 

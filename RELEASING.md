@@ -7,7 +7,7 @@
 1. Change `version` in `package.json` and add a `## <version>` section to `CHANGELOG.md`. That section becomes the release notes.
 2. Commit, then push a tag with the same number, for example `v1.0.0`.
 
-`release.yml` runs the tests, builds both packages and creates the GitHub release. Installed copies of the full version offer it within about 13 hours. They look for a tag like `v1.2.3` and a file named `keepline-1.2.3.vsix`, so keep both names.
+`release.yml` runs the tests, builds both packages and creates the GitHub release. Installed copies of the full version offer it within about 13 hours. They look for a tag like `v1.2.3` and a file named `keepline.vsix`, so keep both names. The text in `docs/release-files.md` is added to the notes of every release.
 
 Every push to `main` and every pull request is tested and built too. The packages are attached to the workflow run.
 

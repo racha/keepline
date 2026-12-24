@@ -27,10 +27,10 @@ Module._load = (name, ...rest) => (name === 'vscode' ? vscode : load(name, ...re
 const { createUpdater } = require('../update');
 
 const setUp = ({ version = '1.10.0', digest, status = 200, updates = 'ask', replies = [] }) => {
-	const name = `keepline-${version}.vsix`;
+	const name = 'keepline.vsix';
 	const hash = `sha256:${createHash('sha256').update('package').digest('hex')}`;
 	const url = `https://github.com/racha/keepline/releases/download/v${version}/${name}`;
-	const release = { tag_name: `v${version}`, html_url: 'page', assets: [{ name: `keepline-store-${version}.vsix` }, { name, digest: digest || hash, browser_download_url: url }] };
+	const release = { tag_name: `v${version}`, html_url: 'page', assets: [{ name: 'keepline-store.vsix' }, { name, digest: digest || hash, browser_download_url: url }] };
 	Object.values(calls).forEach((list) => list.splice(0));
 	mode = updates;
 	answers = replies;

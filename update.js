@@ -8,6 +8,7 @@ const { window, commands, workspace, Uri } = vscode;
 const REPO = 'racha/keepline';
 const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
 const FILES = `https://github.com/${REPO}/releases/download/`;
+const PACKAGE = 'keepline.vsix';
 const CHECKED = 'keepline.updateChecked';
 const SKIPPED = 'keepline.updateSkipped';
 const CHECK_EVERY = 12 * 60 * 60 * 1000;
@@ -28,8 +29,7 @@ const readLatest = async () => {
 	const [, version] = /^v(\d+\.\d+\.\d+)$/.exec(tag) || [];
 	if (!version) throw new Error(`The latest release has an unexpected tag: ${tag}.`);
 
-	const name = `keepline-${version}.vsix`;
-	return { page, name, version, file: assets.find((asset) => asset.name === name) };
+	return { page, version, file: assets.find(({ name }) => name === PACKAGE) };
 };
 
 // Only the full version uses this. The stores update their own.
@@ -45,16 +45,16 @@ exports.createUpdater = ({ log, context }) => {
 		if (answer === reload) await commands.executeCommand('workbench.action.reloadWindow');
 	};
 
-	const install = async ({ name, file, version }) => {
+	const install = async ({ file, version }) => {
 		const { digest, browser_download_url: url } = file || {};
-		if (!url?.startsWith(FILES) || !digest) throw new Error(`The release has no ${name} that can be checked.`);
+		if (!url?.startsWith(FILES) || !digest) throw new Error(`The release has no ${PACKAGE} that can be checked.`);
 
 		const data = Buffer.from(await (await download(url, 'application/octet-stream')).arrayBuffer());
 		if (`sha256:${createHash('sha256').update(data).digest('hex')}` !== digest) throw new Error('The downloaded file is damaged.');
 
 		await fs.mkdir(globalStorageUri.fsPath, { recursive: true });
 		// Each window downloads its own copy, so one can't delete the file another is installing.
-		const target = path.join(await fs.mkdtemp(path.join(globalStorageUri.fsPath, 'update-')), name);
+		const target = path.join(await fs.mkdtemp(path.join(globalStorageUri.fsPath, 'update-')), PACKAGE);
 		try {
 			await fs.writeFile(target, data);
 			await commands.executeCommand('workbench.extensions.installExtension', Uri.file(target));

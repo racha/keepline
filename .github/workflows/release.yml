@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,7 +31,18 @@ jobs:
         run: |
           awk -v head="## ${GITHUB_REF_NAME#v}" '/^## /{on = $0 == head; next} on' CHANGELOG.md > notes.md
           grep -q . notes.md
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.vsix --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+          cat docs/release-files.md >> notes.md
+      # Fixed names, so links to the latest release never change. The updater looks for keepline.vsix.
+      - name: Name the files and list their checksums
+        run: |
+          mkdir release
+          cp "dist/keepline-${GITHUB_REF_NAME#v}.vsix" release/keepline.vsix
+          cp "dist/keepline-store-${GITHUB_REF_NAME#v}.vsix" release/keepline-store.vsix
+          cd release && sha256sum *.vsix > checksums.txt
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release/*.vsix
+      - run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
 

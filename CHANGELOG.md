@@ -15,3 +15,4 @@ First public release.
 - Edits by Cursor's own agent are left to Cursor's own Keep and Undo.
 - "Restore Last Undo" brings back the last undo.
 - The full version checks GitHub for a newer release and can install it.
+- Two agents can edit the same file at the same moment without either change going missing from the review.
