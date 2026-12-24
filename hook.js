@@ -192,12 +192,28 @@ const toBlob = (file, { whole, blob, content }) => {
 
 const toWhole = (file, existed, original, edits) => ({ path: file, existed, whole: true, blob: existed ? toBlob(file, original) : null, edits: edits.map(({ agent, at, deleted }) => ({ agent, at, deleted })) });
 
+// When another agent's hook starts right after this edit was written but before it was recorded, that agent takes the new text for its starting point.
+// The edit then sits in front of the other agent's first edit since this one was staged, owned by nobody.
+const findLost = ({ blame, edits }, { at, content }) => {
+	const index = edits.findIndex(({ since, from }, place) => since >= at && from !== (place ? edits[place - 1].to : blame ? from : content));
+	if (index < 0 || content === undefined) return null;
+
+	const previous = edits[index - 1];
+	const from = previous?.at >= at ? previous.to : content;
+	const { from: to, since } = edits[index];
+	return from === to ? null : { index, from, to, since };
+};
+
 // Only an edit that really happened gets here, so a denied or failed one never starts a review.
 const record = (file, staged, agent) => {
-	const current = readState(file);
-	if (!current || isSame(staged, current, file)) return;
+	const seen = readState(file);
+	if (!seen || isSame(staged, seen, file)) return;
 
 	withLock(file, () => {
+		// Another agent may have written the file while this hook waited, and an older text must not replace a newer one.
+		const current = readState(file);
+		if (!current) return;
+
 		const target = entryFile(file);
 		const saved = readRaw(target);
 		const { existed, content } = staged;
@@ -216,15 +232,24 @@ const record = (file, staged, agent) => {
 			return logChange({ ...mark, path: file, whole: true, isFirst: !saved, existed: entry.existed });
 		}
 
+		const lost = findLost(entry, staged);
+		if (lost) {
+			const { index, from, to, since } = lost;
+			if (!index) Object.assign(entry, { existed, content });
+			edits.splice(index, 0, { agent, since, at: since, deleted: false, from, to });
+			writeAtomic(target, JSON.stringify(entry));
+			logChange({ ...mark, deleted: false, path: file, isFirst: false, existed: index > 0 || existed, from: keepText(from), to: keepText(to) });
+		}
+
 		// Another agent may have finished its own edit since this one was staged. Its lines aren't ours.
 		const from = last && last.at >= staged.at ? last.to : content ?? last?.to ?? entry.content;
 		if (current.existed && from === current.content) return;
 
-		const next = { ...mark, from, to: current.content };
-		if (last && last.agent === agent && last.to === from) edits[edits.length - 1] = { ...next, from: last.from };
+		const next = { ...mark, since: mark.at, from, to: current.content };
+		if (last && last.agent === agent && last.to === from) edits[edits.length - 1] = { ...next, since: last.since, from: last.from };
 		else edits.push(next);
 		// ponytail: past 40 alternating edits the two oldest merge, which can credit the older lines to the wrong agent.
-		if (edits.length > MAX_EDITS) edits.splice(0, 2, { ...edits[1], from: edits[0].from });
+		if (edits.length > MAX_EDITS) edits.splice(0, 2, { ...edits[1], since: edits[0].since, from: edits[0].from });
 		writeAtomic(target, JSON.stringify(entry));
 		const hadFile = last && last.at >= staged.at ? !last.deleted : existed;
 		logChange({ ...mark, path: file, isFirst: !saved, existed: hadFile, from: hadFile ? keepText(from) : null, to: current.existed ? keepText(current.content) : null });
@@ -232,13 +257,14 @@ const record = (file, staged, agent) => {
 };
 
 const before = (file, callId) => {
+	const at = Date.now();
 	const state = readState(file);
 	if (!state) return;
 
 	const stage = stageFile(file, callId);
 	makeDir(STAGED);
 	if (state.whole) fs.copyFileSync(file, `${stage}.blob`);
-	writeAtomic(stage, JSON.stringify({ ...state, at: Date.now() }));
+	writeAtomic(stage, JSON.stringify({ ...state, at }));
 };
 
 const after = (file, callId, agent) => {

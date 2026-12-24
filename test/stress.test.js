@@ -127,3 +127,32 @@ test('odd files: empty, no final newline, emoji, one huge line, 30,000 lines', a
 	assert.equal(undoAll(entry, read(big)).join('\n'), original);
 	console.log(`30,000 lines with 3,000 changes: ${Date.now() - started} ms`);
 });
+
+test('an edit made while a hook waits for its turn is still recorded', async () => {
+	const file = make('waiting.ts');
+	const lock = `${entryFile(file)}.lock`;
+	await hook('claude', 'PreToolUse', 'waiting', [file]);
+	fs.writeFileSync(file, read(file).replace('line 10\n', 'claude\n'));
+	fs.mkdirSync(lock, { recursive: true });
+	const waiting = hook('claude', 'PostToolUse', 'waiting', [file]);
+	await wait(400);
+	fs.writeFileSync(file, read(file).replace('line 20\n', 'codex\n'));
+	fs.rmSync(lock, { recursive: true });
+	await waiting;
+	assert.equal(loadEntry(file).entry.edits.at(-1).to, read(file));
+});
+
+test('an edit is not lost when another agent starts and finishes before it is recorded', async () => {
+	for (const isReviewed of [false, true]) {
+		const file = make(`between-${isReviewed}.ts`);
+		const original = read(file);
+		if (isReviewed) await edit('claude', [file], (text) => text.replace('line 1\n', 'first\n'));
+		await hook('codex', 'PreToolUse', `slow-${isReviewed}`, [file]);
+		fs.writeFileSync(file, read(file).replace('line 10\n', 'codex\n'));
+		await edit('claude', [file], (text) => text.replace('line 30\n', 'claude\n'));
+		await hook('codex', 'PostToolUse', `slow-${isReviewed}`, [file]);
+		const { entry } = loadEntry(file);
+		assert.deepEqual(getBlocks(entry, read(file)).map(({ agents }) => agents.join()), [...(isReviewed ? ['claude'] : []), 'codex', 'claude']);
+		assert.equal(undoAll(entry, read(file)).join('\n'), original);
+	}
+});
