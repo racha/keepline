@@ -1,0 +1,17 @@
+# Changelog
+
+## 1.0.0
+
+First public release.
+
+- Keep or undo each change, a whole file, or every file.
+- Every change listed per file in the sidebar, with Keep and Undo on each row. In the full version a floating bar stays on screen as well.
+- "Connect Agents" adds and removes the hooks for Claude Code, Codex and Gemini CLI.
+- Agents section in the sidebar that shows which agents are connected and whether Codex trusts the hooks, with a menu for the rest.
+- Guided setup that prompts you to connect your agents, to trust the hooks in Codex and, in the full version, to turn on the buttons.
+- A Timeline in the sidebar lists every change of the last 30 days with its agent, time and state. A change can be reverted or made again, and a file can be set back to any of those moments.
+- Changes an agent makes with terminal commands are tracked in Git projects.
+- Images and other non-text files, and files over 2 MB, are kept or undone as a whole.
+- Edits by Cursor's own agent are left to Cursor's own Keep and Undo.
+- "Restore Last Undo" brings back the last undo.
+- The full version checks GitHub for a newer release and can install it.

@@ -1,0 +1,126 @@
+{
+	"name": "keepline",
+	"displayName": "Keepline",
+	"description": "Keep or undo Claude Code, Codex and other agent edits in the normal editor, one block at a time.",
+	"version": "1.0.0",
+	"publisher": "racha",
+	"icon": "media/icon.png",
+	"categories": ["AI", "Other"],
+	"keywords": ["claude", "claude code", "codex", "agent", "review", "diff", "undo"],
+	"repository": { "type": "git", "url": "https://github.com/racha/keepline.git" },
+	"bugs": { "url": "https://github.com/racha/keepline/issues" },
+	"pricing": "Free",
+	"license": "MIT",
+	"engines": { "vscode": "^1.100.0" },
+	"main": "./extension.js",
+	"activationEvents": ["onStartupFinished"],
+	"enabledApiProposals": ["editorInsets", "contribEditorContentMenu"],
+	"scripts": { "test": "node --test test/*.test.js", "build": "node build.js" },
+	"contributes": {
+		"configuration": {
+			"title": "Keepline",
+			"properties": {
+				"keepline.updates": {
+					"type": "string",
+					"scope": "application",
+					"enum": ["ask", "install", "off"],
+					"enumDescriptions": ["Tell me about a new version and let me choose.", "Install new versions, then ask me to reload the window.", "Never check on its own."],
+					"default": "ask",
+					"description": "What to do when a new version is released on GitHub. Keepline checks twice a day."
+				}
+			}
+		},
+		"viewsContainers": {
+			"activitybar": [
+				{ "id": "keepline", "title": "Keepline", "icon": "media/icon.svg" },
+				{ "id": "keepline-bar", "title": "Keepline Bar", "icon": "media/icon.svg" }
+			]
+		},
+		"views": {
+			"keepline": [
+				{ "id": "keepline.files", "name": "Changes", "icon": "media/icon.svg", "size": 4 },
+				{ "id": "keepline.timeline", "name": "Timeline", "icon": "media/icon.svg", "size": 3 },
+				{ "id": "keepline.agents", "name": "Agents", "icon": "media/icon.svg", "size": 1 }
+			],
+			"keepline-bar": [{ "id": "keepline.bar", "type": "webview", "name": "Floating Bar", "icon": "media/icon.svg", "when": "keepline.canFloat" }]
+		},
+		"viewsWelcome": [
+			{ "view": "keepline.files", "when": "keepline.needs.allow", "contents": "Show Keep and Undo as buttons inside your code. VS Code asks you to allow this once.\n[Turn On Buttons](command:keepline.allow)" },
+			{ "view": "keepline.files", "when": "keepline.needs.quit", "contents": "The buttons are turned on. Quit the editor completely and open it again to see them.\n[Quit](command:keepline.quit)" },
+			{ "view": "keepline.files", "when": "keepline.needs.connect", "contents": "Connect the agents whose edits you want to review.\n[Connect Agents](command:keepline.connect)" },
+			{ "view": "keepline.files", "when": "keepline.needs.trust", "contents": "Codex skips the hooks until you trust them.\n[Trust in Codex](command:keepline.trust)" },
+			{ "view": "keepline.files", "when": "!keepline.needs.connect", "contents": "Nothing to review. Changes show up here as soon as an agent edits a file in this folder." },
+			{ "view": "keepline.timeline", "contents": "No changes yet. Every change an agent makes in this folder is listed here for 30 days, kept or not." }
+		],
+		"commands": [
+			{ "command": "keepline.keep", "title": "Keep Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },
+			{ "command": "keepline.undo", "title": "Undo Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },
+			{ "command": "keepline.next", "title": "Next Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },
+			{ "command": "keepline.previous", "title": "Previous Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },
+			{ "command": "keepline.keepFile", "title": "Keep all changes", "category": "Keepline", "enablement": "keepline.hasPending" },
+			{ "command": "keepline.undoFile", "title": "Undo all", "category": "Keepline", "enablement": "keepline.hasPending" },
+			{ "command": "keepline.keepAll", "title": "Keep All Files", "category": "Keepline", "icon": "$(check-all)" },
+			{ "command": "keepline.undoAll", "title": "Undo All Files", "category": "Keepline", "icon": "$(discard)" },
+			{ "command": "keepline.nextFile", "title": "Review next file", "category": "Keepline", "enablement": "keepline.hasPending" },
+			{ "command": "keepline.previousFile", "title": "Review previous file", "category": "Keepline", "enablement": "keepline.hasPending" },
+			{ "command": "keepline.list", "title": "List Files to Review", "category": "Keepline" },
+			{ "command": "keepline.restore", "title": "Restore Last Undo", "category": "Keepline" },
+			{ "command": "keepline.connect", "title": "Connect Agents", "category": "Keepline" },
+			{ "command": "keepline.trust", "title": "Trust Hooks in Codex", "category": "Keepline" },
+			{ "command": "keepline.allow", "title": "Show Buttons in Code", "category": "Keepline" },
+			{ "command": "keepline.settings", "title": "Settings", "category": "Keepline", "icon": "$(gear)" },
+			{ "command": "keepline.checkUpdates", "title": "Check for Updates", "category": "Keepline" },
+			{ "command": "keepline.keepItem", "title": "Keep", "icon": "$(check)" },
+			{ "command": "keepline.undoItem", "title": "Undo", "icon": "$(discard)" },
+			{ "command": "keepline.showEvent", "title": "Show Change" },
+			{ "command": "keepline.revertEvent", "title": "Revert This Change", "icon": "$(discard)" },
+			{ "command": "keepline.redoEvent", "title": "Make This Change Again", "icon": "$(redo)" },
+			{ "command": "keepline.restoreBefore", "title": "Restore File to Before This Change" },
+			{ "command": "keepline.restoreAfter", "title": "Restore File to After This Change" },
+			{ "command": "keepline.filterTimeline", "title": "Filter by Agent", "category": "Keepline", "icon": "$(filter)" }
+		],
+		"menus": {
+			"commandPalette": [
+				{ "command": "keepline.allow", "when": "keepline.needsButtons" },
+				{ "command": "keepline.keepItem", "when": "false" },
+				{ "command": "keepline.undoItem", "when": "false" },
+				{ "command": "keepline.showEvent", "when": "false" },
+				{ "command": "keepline.revertEvent", "when": "false" },
+				{ "command": "keepline.redoEvent", "when": "false" },
+				{ "command": "keepline.restoreBefore", "when": "false" },
+				{ "command": "keepline.restoreAfter", "when": "false" }
+			],
+			"view/title": [
+				{ "command": "keepline.undoAll", "when": "view == keepline.files && keepline.hasPending", "group": "navigation@1" },
+				{ "command": "keepline.keepAll", "when": "view == keepline.files && keepline.hasPending", "group": "navigation@2" },
+				{ "command": "keepline.restore", "when": "view == keepline.files", "group": "1_review" },
+				{ "command": "keepline.filterTimeline", "when": "view == keepline.timeline", "group": "navigation" },
+				{ "command": "keepline.settings", "when": "view == keepline.agents", "group": "navigation" }
+			],
+			"view/item/context": [
+				{ "command": "keepline.undoItem", "when": "view == keepline.files && viewItem == item", "group": "inline@1" },
+				{ "command": "keepline.keepItem", "when": "view == keepline.files && viewItem == item", "group": "inline@2" },
+				{ "command": "keepline.revertEvent", "when": "view == keepline.timeline && viewItem =~ /revert/", "group": "inline@1" },
+				{ "command": "keepline.redoEvent", "when": "view == keepline.timeline && viewItem =~ /redo/", "group": "inline@2" },
+				{ "command": "keepline.revertEvent", "when": "view == keepline.timeline && viewItem =~ /revert/", "group": "1_change@1" },
+				{ "command": "keepline.redoEvent", "when": "view == keepline.timeline && viewItem =~ /redo/", "group": "1_change@2" },
+				{ "command": "keepline.restoreBefore", "when": "view == keepline.timeline && viewItem =~ /before/", "group": "2_file@1" },
+				{ "command": "keepline.restoreAfter", "when": "view == keepline.timeline && viewItem =~ /after/", "group": "2_file@2" }
+			],
+			"editor/content": [
+				{ "command": "keepline.keepFile", "when": "!keepline.hasBar && resourcePath in keepline.changedPaths", "group": "navigation@1" },
+				{ "command": "keepline.undoFile", "when": "!keepline.hasBar && resourcePath in keepline.changedPaths", "group": "navigation@2" },
+				{ "command": "keepline.nextFile", "when": "!keepline.hasBar && keepline.hasSeveral || !keepline.hasBar && keepline.hasPending && resourcePath not in keepline.changedPaths", "group": "navigation@3" }
+			],
+			"editor/title": [
+				{ "command": "keepline.keepFile", "when": "keepline.isFallback && resourcePath in keepline.changedPaths", "group": "navigation@1" },
+				{ "command": "keepline.undoFile", "when": "keepline.isFallback && resourcePath in keepline.changedPaths", "group": "navigation@2" },
+				{ "command": "keepline.nextFile", "when": "keepline.isFallback && keepline.hasPending || !keepline.hasBar && keepline.isNarrow && keepline.hasSeveral && resourcePath in keepline.changedPaths", "group": "navigation@3" }
+			]
+		},
+		"keybindings": [
+			{ "command": "keepline.keep", "key": "ctrl+y", "mac": "cmd+y", "when": "editorTextFocus && keepline.hasBlocks" },
+			{ "command": "keepline.undo", "key": "ctrl+n", "mac": "cmd+n", "when": "editorTextFocus && keepline.hasBlocks" }
+		]
+	}
+}

@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  github:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check that the tag matches package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: store
+          path: dist/keepline-store-*.vsix
+      - name: Take this version's notes from the changelog
+        run: |
+          awk -v head="## ${GITHUB_REF_NAME#v}" '/^## /{on = $0 == head; next} on' CHANGELOG.md > notes.md
+          grep -q . notes.md
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.vsix --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The store jobs run once the repository variable PUBLISH_TO_STORES is set to true. See RELEASING.md.
+  marketplace:
+    if: vars.PUBLISH_TO_STORES == 'true'
+    needs: github
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: store
+      - run: npx --yes @vscode/vsce@4 publish --oidc --skip-duplicate --packagePath keepline-store-*.vsix
+
+  open-vsx:
+    if: vars.PUBLISH_TO_STORES == 'true'
+    needs: github
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: store
+      - run: npx --yes ovsx@1 publish --skip-duplicate keepline-store-*.vsix
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
