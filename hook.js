@@ -194,14 +194,15 @@ const toWhole = (file, existed, original, edits) => ({ path: file, existed, whol
 
 // When another agent's hook starts right after this edit was written but before it was recorded, that agent takes the new text for its starting point.
 // The edit then sits in front of the other agent's first edit since this one was staged, owned by nobody.
-const findLost = ({ blame, edits }, { at, content }) => {
-	const index = edits.findIndex(({ since, from }, place) => since >= at && from !== (place ? edits[place - 1].to : blame ? from : content));
+// Going by when each side read the file tells that apart from the reverse, where this edit started from the other agent's unrecorded text.
+const findLost = ({ blame, edits }, { at, readAt = at, content }) => {
+	const index = edits.findIndex(({ began, from }, place) => began >= readAt && from !== (place ? edits[place - 1].to : blame ? from : content));
 	if (index < 0 || content === undefined) return null;
 
 	const previous = edits[index - 1];
 	const from = previous?.at >= at ? previous.to : content;
-	const { from: to, since } = edits[index];
-	return from === to ? null : { index, from, to, since };
+	const { from: to } = edits[index];
+	return from === to ? null : { index, from, to };
 };
 
 // Only an edit that really happened gets here, so a denied or failed one never starts a review.
@@ -234,9 +235,9 @@ const record = (file, staged, agent) => {
 
 		const lost = findLost(entry, staged);
 		if (lost) {
-			const { index, from, to, since } = lost;
+			const { index, from, to } = lost;
 			if (!index) Object.assign(entry, { existed, content });
-			edits.splice(index, 0, { agent, since, at: since, deleted: false, from, to });
+			edits.splice(index, 0, { agent, from, to, at: staged.at, began: staged.at, deleted: false });
 			writeAtomic(target, JSON.stringify(entry));
 			logChange({ ...mark, deleted: false, path: file, isFirst: false, existed: index > 0 || existed, from: keepText(from), to: keepText(to) });
 		}
@@ -245,11 +246,11 @@ const record = (file, staged, agent) => {
 		const from = last && last.at >= staged.at ? last.to : content ?? last?.to ?? entry.content;
 		if (current.existed && from === current.content) return;
 
-		const next = { ...mark, since: mark.at, from, to: current.content };
-		if (last && last.agent === agent && last.to === from) edits[edits.length - 1] = { ...next, since: last.since, from: last.from };
+		const next = { ...mark, began: staged.readAt || staged.at, from, to: current.content };
+		if (last && last.agent === agent && last.to === from) edits[edits.length - 1] = { ...next, began: last.began, from: last.from };
 		else edits.push(next);
 		// ponytail: past 40 alternating edits the two oldest merge, which can credit the older lines to the wrong agent.
-		if (edits.length > MAX_EDITS) edits.splice(0, 2, { ...edits[1], since: edits[0].since, from: edits[0].from });
+		if (edits.length > MAX_EDITS) edits.splice(0, 2, { ...edits[1], began: edits[0].began, from: edits[0].from });
 		writeAtomic(target, JSON.stringify(entry));
 		const hadFile = last && last.at >= staged.at ? !last.deleted : existed;
 		logChange({ ...mark, path: file, isFirst: !saved, existed: hadFile, from: hadFile ? keepText(from) : null, to: current.existed ? keepText(current.content) : null });
@@ -264,7 +265,7 @@ const before = (file, callId) => {
 	const stage = stageFile(file, callId);
 	makeDir(STAGED);
 	if (state.whole) fs.copyFileSync(file, `${stage}.blob`);
-	writeAtomic(stage, JSON.stringify({ ...state, at }));
+	writeAtomic(stage, JSON.stringify({ ...state, at, readAt: Date.now() }));
 };
 
 const after = (file, callId, agent) => {
