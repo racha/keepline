@@ -123,14 +123,10 @@ The full version asks GitHub twice a day whether there is a newer release, and o
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[Agent edits a file] --> B[Hook saves the text<br>before and after]
-    B --> C[(~/.keepline)]
-    C --> D[Keepline shows<br>each change]
-    D --> E[Keep]
-    D --> F[Undo]
-```
+1. An agent edits a file.
+2. A hook saves the text before and after the edit in `~/.keepline`.
+3. Keepline compares the two and shows each change in the editor.
+4. Keep accepts the change. Undo puts the old lines back.
 
 "Connect Agents" adds hooks to the settings file of each agent you tick: `~/.claude/settings.json`, `~/.codex/hooks.json` or `~/.gemini/settings.json`. The old file is copied to `~/.keepline/backup` first.
 
