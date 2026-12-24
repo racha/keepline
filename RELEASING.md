@@ -25,4 +25,4 @@ Open VSX:
 3. Create a token at https://open-vsx.org/user-settings/tokens and save it in the GitHub repository as the Actions secret `OVSX_PAT`.
 4. Create the namespace: `npx ovsx create-namespace racha -p <token>`.
 
-Then set the repository variable `PUBLISH_TO_STORES` to `true`. From the next tag on, `release.yml` also publishes to both stores, and skips a version that is already there. Change the store parts of `README.md` at the same time.
+Then set the repository variable `PUBLISH_TO_STORES` to `true`. From the next tag on, `release.yml` also publishes to both stores, and skips a version that is already there. Change the install steps in `README.md` at the same time.
