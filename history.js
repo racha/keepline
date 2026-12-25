@@ -4,8 +4,9 @@ const path = require('node:path');
 const { HISTORY, TEXTS, makeDir, readRaw } = require('./hook');
 const { getEol, diffLines, splitLines } = require('./review');
 
-const KEEP_DAYS = 30;
+const KEEP_DAYS = 5;
 const DAY = 24 * 60 * 60 * 1000;
+const PAUSE = 5 * 60 * 1000;
 
 const hunks = new Map();
 let loaded = { key: '', events: [] };
@@ -21,11 +22,14 @@ const parse = (line) => {
 	}
 };
 
+// The saved versions of older changes may be gone already, so those changes must not be offered any more.
+const getRecent = (events) => events.filter(({ at }) => at >= Date.now() - KEEP_DAYS * DAY);
+
 // Every change, oldest first, each with the state of its parts: { 0: 'kept', 2: 'undone' }.
 const load = () => {
 	const days = getDays().map((name) => path.join(HISTORY, name));
 	const key = days.map((file) => `${file}:${fs.statSync(file, { throwIfNoEntry: false })?.size}`).join();
-	if (key === loaded.key) return loaded.events;
+	if (key === loaded.key) return getRecent(loaded.events);
 
 	const lines = days.flatMap((file) => readRaw(file).split('\n').map(parse)).filter(Boolean);
 	const events = lines.filter(({ id }) => id).map((event) => ({ ...event, states: {} }));
@@ -47,7 +51,27 @@ const load = () => {
 	}
 
 	loaded = { key, events };
-	return events;
+	return getRecent(events);
+};
+
+// The changes made for one request, newest request first. Older changes and some agents carry no request, so there a pause starts a new batch.
+const getBatches = (events) => {
+	const latest = new Map();
+	const batches = [];
+	for (const event of events) {
+		const { at, agent, session, turn, restore } = event;
+		const day = new Date(at).setHours(0, 0, 0, 0);
+		const key = `${agent}:${turn || session || ''}`;
+		const known = latest.get(key);
+		if (known?.day === day && !restore && (turn || at - known.events[0].at <= PAUSE)) known.events.unshift(event);
+		else {
+			const batch = { day, events: [event] };
+			latest.set(key, batch);
+			batches.push(batch);
+		}
+	}
+
+	return batches.sort((one, other) => other.events[0].at - one.events[0].at);
 };
 
 // The parts of a change: each run of lines it replaced. A file that isn't text counts as one part.
@@ -150,4 +174,4 @@ const prune = () => {
 	}
 };
 
-module.exports = { load, mark, getStamp, apply, prune, decide, replay, unmark, getText, getParts, getState, getCounts };
+module.exports = { load, mark, getStamp, apply, prune, decide, replay, unmark, getText, getBatches, getParts, getState, getCounts };

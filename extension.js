@@ -566,7 +566,7 @@ exports.activate = (context) => {
 	const updateTimeline = (folders) => {
 		const events = history.load().filter(({ path: file, agent }) => !hidden.has(agent) && folders.some((folder) => isInside(file, folder)));
 		const key = [history.getStamp(), new Date().toDateString(), ...folders, ...hidden, ...pending.map(({ file }) => file)].join('|');
-		timeline.update({ key, events, note: hidden.size ? `without ${[...hidden].map((agent) => getAgent(agent).name).join(', ')}` : '' });
+		timeline.update({ key, batches: history.getBatches(events), note: hidden.size ? `without ${[...hidden].map((agent) => getAgent(agent).name).join(', ')}` : '' });
 	};
 
 	const getMoment = (at) => new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });

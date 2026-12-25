@@ -104,17 +104,30 @@ const NOTES = {
 };
 
 const startOf = (at) => new Date(at).setHours(0, 0, 0, 0);
-const getClock = (at) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+const getClock = (at, second) => new Date(at).toLocaleTimeString(undefined, { second, hour: '2-digit', minute: '2-digit', hour12: false });
 
 const getDayLabel = (day) => {
 	const age = Math.round((startOf(Date.now()) - day) / DAY);
 	return age === 0 ? 'Today' : age === 1 ? 'Yesterday' : new Date(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 };
 
-const getDayItem = ({ day, events }) => Object.assign(new vscode.TreeItem(getDayLabel(day), day === startOf(Date.now()) ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed), {
+const getDayItem = ({ day, batches }) => Object.assign(new vscode.TreeItem(getDayLabel(day), day === startOf(Date.now()) ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed), {
 	id: `day-${day}`,
-	description: plural(events.length, 'change'),
+	description: plural(batches.reduce((sum, { events }) => sum + events.length, 0), 'change'),
 });
+
+const getBatchItem = ({ events, isNewest }) => {
+	const [{ at: end, agent }] = events;
+	const { id, at: start } = events.at(-1);
+	const [from, to] = [start, end].map((at) => getClock(at));
+	const files = [...new Set(events.map((event) => event.path))];
+	return Object.assign(new vscode.TreeItem(from === to ? to : `${from} – ${to}`, isNewest ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed), {
+		id: `batch-${id}`,
+		iconPath: getIcon(agent),
+		description: `${plural(events.length, 'change')} in ${plural(files.length, 'file')}`,
+		tooltip: `${getAgent(agent).name}, ${new Date(start).toLocaleString()}\n${files.map((file) => workspace.asRelativePath(file)).join('\n')}`,
+	});
+};
 
 const getEventItem = ({ event, state, flags, added, removed, parts }) => {
 	const { id, at, agent, path: file, whole, existed, deleted, restore } = event;
@@ -124,7 +137,7 @@ const getEventItem = ({ event, state, flags, added, removed, parts }) => {
 	const tooltip = new vscode.MarkdownString(`${workspace.asRelativePath(file, true)}\n\n${who}, ${new Date(at).toLocaleString()}\n\n${NOTES[state]}`);
 	if (lines.length) tooltip.appendCodeblock(lines.slice(0, MAX_LINES).concat(lines.length > MAX_LINES ? '…' : []).join('\n'), 'diff');
 
-	return Object.assign(new vscode.TreeItem(`${getClock(at)}  ${path.basename(file)}`), {
+	return Object.assign(new vscode.TreeItem(`${getClock(at, '2-digit')}  ${path.basename(file)}`), {
 		id,
 		tooltip,
 		contextValue: flags,
@@ -134,33 +147,32 @@ const getEventItem = ({ event, state, flags, added, removed, parts }) => {
 	});
 };
 
-// Every change of the last weeks, newest first, under the day it was made. Rows are worked out when a day is opened.
+// Every change of the last days, newest first, under its day and the request it was made for. Rows are worked out when a batch is opened.
 exports.createTimeline = ({ context, toRow }) => {
 	const change = new vscode.EventEmitter();
 	let days = [];
+	// A batch of one needs no level of its own.
+	const toNode = (batch) => (batch.events.length > 1 ? batch : toRow(batch.events[0]));
 	let shown = '';
 	const view = vscode.window.createTreeView('keepline.timeline', {
 		showCollapseAll: true,
 		treeDataProvider: {
 			onDidChangeTreeData: change.event,
-			getChildren: (node) => (node ? node.events.map(toRow) : days),
-			getTreeItem: (node) => (node.events ? getDayItem(node) : getEventItem(node)),
+			getChildren: (node) => (!node ? days : node.batches ? node.batches.map(toNode) : node.events.map(toRow)),
+			getTreeItem: (node) => (node.batches ? getDayItem(node) : node.events ? getBatchItem(node) : getEventItem(node)),
 		},
 	});
 	context.subscriptions.push(view, change);
 
 	return {
-		update: ({ key, events, note }) => {
+		update: ({ key, batches, note }) => {
 			view.description = note;
 			if (key === shown) return;
 
 			shown = key;
 			const byDay = new Map();
-			for (const event of [...events].reverse()) {
-				const day = startOf(event.at);
-				byDay.set(day, [...(byDay.get(day) || []), event]);
-			}
-			days = [...byDay].map(([day, list]) => ({ day, events: list }));
+			for (const [index, { day, events }] of batches.entries()) byDay.set(day, [...(byDay.get(day) || []), { events, isNewest: !index }]);
+			days = [...byDay].sort(([one], [other]) => other - one).map(([day, list]) => ({ day, batches: list }));
 			change.fire();
 		},
 	};

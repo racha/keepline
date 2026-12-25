@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- The Timeline groups changes by the request they were made for, with a time range on each group. Changes logged by 1.0.0 are grouped by agent and pauses of more than 5 minutes.
+- Each change in the Timeline shows its time with seconds.
+- The Timeline keeps 5 days of changes instead of 30. Older ones are deleted when the editor starts.
+
 ## 1.0.0
 
 First public release.

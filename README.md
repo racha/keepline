@@ -30,7 +30,7 @@ For Claude Code and Codex, in VS Code and Cursor.
 | **Keep and Undo on every change** | Decide per change, per file, or for everything at once. No diff tab needed. |
 | **Who changed what** | Each change carries the icon and colour of the agent that made it. |
 | **A floating bar** | Step through changes and files. It stays on screen, and you can drag it anywhere. |
-| **A Timeline** | Every agent change of the last 30 days. Revert one, make it again, or set a file back to that moment. |
+| **A Timeline** | Every agent change of the last 5 days. Revert one, make it again, or set a file back to that moment. |
 | **Terminal commands too** | In a Git project, files an agent changes from the terminal are listed as well. |
 | **Local** | Reviews stay in `~/.keepline` on your computer. The only network request is the update check, and you can turn it off. |
 
@@ -38,9 +38,9 @@ For Claude Code and Codex, in VS Code and Cursor.
 
 <img src="docs/timeline.png" alt="The Timeline in the sidebar, with one change opened as before and after" width="100%">
 
-The Timeline lists what each agent changed in the open folder, when, and whether you kept it. Click a row to see both versions side by side.
+The Timeline lists what each agent changed in the open folder over the last 5 days, when, and whether you kept it. Changes made for the same request sit together under one time range, so you can see what belongs to which prompt. Click a row to see both versions side by side.
 
-- **Revert This Change** takes one change back, even one you kept days ago. Lines that were edited since are left alone, and Keepline tells you.
+- **Revert This Change** takes one change back, even one you already kept. Lines that were edited since are left alone, and Keepline tells you.
 - **Make This Change Again** puts back a change you undid.
 - **Restore File to Before/After This Change**, in the right-click menu, sets the whole file back to that moment. The version it replaces is added to the Timeline, so you can revert the restore.
 

@@ -2,7 +2,7 @@
 	"name": "keepline",
 	"displayName": "Keepline",
 	"description": "Keep or undo Claude Code, Codex and other agent edits in the normal editor, one block at a time.",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"publisher": "racha",
 	"icon": "media/icon.png",
 	"categories": ["AI", "Other"],
@@ -50,7 +50,7 @@
 			{ "view": "keepline.files", "when": "keepline.needs.connect", "contents": "Connect the agents whose edits you want to review.\n[Connect Agents](command:keepline.connect)" },
 			{ "view": "keepline.files", "when": "keepline.needs.trust", "contents": "Codex skips the hooks until you trust them.\n[Trust in Codex](command:keepline.trust)" },
 			{ "view": "keepline.files", "when": "!keepline.needs.connect", "contents": "Nothing to review. Changes show up here as soon as an agent edits a file in this folder." },
-			{ "view": "keepline.timeline", "contents": "No changes yet. Every change an agent makes in this folder is listed here for 30 days, kept or not." }
+			{ "view": "keepline.timeline", "contents": "No changes yet. Every change an agent makes in this folder is listed here for 5 days, kept or not." }
 		],
 		"commands": [
 			{ "command": "keepline.keep", "title": "Keep Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },

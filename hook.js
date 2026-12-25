@@ -174,11 +174,14 @@ const keepText = (text) => {
 	return name;
 };
 
+// Which request this hook run belongs to, so the timeline can group what one request changed.
+let origin = {};
+
 // One line per change, for the timeline. A failure here must not cost the review that was just saved.
 const logChange = (event) => {
 	try {
 		makeDir(HISTORY);
-		fs.appendFileSync(path.join(HISTORY, `${new Date(event.at).toISOString().slice(0, 10)}.jsonl`), `${JSON.stringify({ id: randomUUID(), ...event })}\n`, { mode: 0o600 });
+		fs.appendFileSync(path.join(HISTORY, `${new Date(event.at).toISOString().slice(0, 10)}.jsonl`), `${JSON.stringify({ id: randomUUID(), ...origin, ...event })}\n`, { mode: 0o600 });
 	} catch {}
 };
 
@@ -382,6 +385,7 @@ const run = () => {
 
 	// Grok also runs the hooks in Claude's settings file, and only its environment gives it away.
 	const agent = process.env.GROK_HOOK_EVENT ? 'grok' : process.argv[2] || 'other';
+	origin = { session: payload.session_id || payload.sessionId, turn: payload.prompt_id || payload.turn_id };
 	const callId = `${agent}:${payload.tool_use_id || payload.toolUseId || payload.session_id || payload.sessionId || ''}`;
 
 	if (isShell) {
