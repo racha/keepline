@@ -176,7 +176,7 @@ body.floating { height: 100vh; overflow: hidden; }
 .floating .panel { position: absolute; width: max-content; max-width: 100vw; border: 1px solid color-mix(in srgb, var(--vscode-editor-foreground, #cccccc) 18%, transparent); border-radius: 8px; background: var(--vscode-editorWidget-background, #252526); }
 .floating .panel.up { flex-direction: column-reverse; }
 .floating .panel.pinned { left: 50%; bottom: var(--bottom); transform: translateX(-50%); }
-.panel .bar { position: static; height: 34px; padding: 3px; transform: none; border: 0; background: none; box-shadow: none; }
+.panel .bar { position: relative; top: auto; right: auto; height: 34px; padding: 3px; transform: none; border: 0; background: none; box-shadow: none; }
 .floating .bar { cursor: grab; touch-action: none; }
 .floating.dragging .bar { cursor: grabbing; }
 .panel { user-select: none; }
@@ -187,7 +187,10 @@ body.floating { height: 100vh; overflow: hidden; }
 .floating .changes { justify-content: center; min-width: 64px; }
 .floating .total { display: inline-block; min-width: 78px; text-align: center; }
 .floating .agents { justify-content: center; min-width: calc(var(--agents, 1) * 19px - 5px); }
-.floating .review { justify-content: center; min-width: 164px; }
+.floating .keep { justify-content: center; }
+.floating .review { min-width: 164px; }
+.floating .bar > * { flex: none; }
+.floating .bar > .ghost { position: absolute; top: 3px; height: 28px; margin: 0; pointer-events: none; }
 .floating .changes span { display: inline-block; }
 .changes span { padding: 0; opacity: 1; }
 .grip { width: 8px; height: 14px; margin-left: 5px; opacity: 0.4; background: radial-gradient(circle, currentColor 1px, transparent 1.2px) 0 0 / 4px 4.6px; }
@@ -243,6 +246,7 @@ const getPanelScript = (place, bottom) => `
 const vscode = acquireVsCodeApi();
 const get = (selector) => document.querySelector(selector);
 const [panel, bar, fold, list, marker, toggle] = ['.panel', '.bar', '.fold', '.list', '.marker', '.toggle'].map(get);
+const MORPH_TIME = 220;
 const make = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
 const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
 // No place means pinned to the bottom center of the code.
@@ -252,6 +256,9 @@ let isOpen = false;
 let sent = '';
 let grab;
 let folding;
+let widening;
+let moving = [];
+let logosShown = '';
 let leaving;
 let fileCount = 0;
 document.body.style.setProperty('--bottom', '${bottom}px');
@@ -262,7 +269,8 @@ const animate = (element, frames, duration, options) => element.animate(frames, 
 // The extension clips the page to this size, so a moving list reports its larger end until it stops. Transforms are left out on purpose.
 const getSize = () => {
 	const height = fold.hidden ? 0 : folding ? Math.max(folding.from, folding.to) : fold.offsetHeight;
-	return { width: parseFloat(getComputedStyle(panel).width), height: bar.offsetHeight + 2 + height };
+	const width = widening ? Math.max(widening.from, widening.to) : parseFloat(getComputedStyle(panel).width);
+	return { width, height: bar.offsetHeight + 2 + height };
 };
 
 const send = (area, isMoved) => {
@@ -327,6 +335,67 @@ const setText = (element, text) => {
 	if (element.textContent === text) return;
 
 	element.textContent = text;
+	if (isFloating && fileCount) animate(element, [{ opacity: 0.2 }, {}], MORPH_TIME);
+};
+
+const getMain = () => get('.keep:not([hidden])');
+
+// Where every part of the bar is drawn right now, measured from the panel's own edge, also halfway through a move.
+const measure = () => {
+	const { left: edge, width } = panel.getBoundingClientRect();
+	const parts = [...bar.children].filter((part) => part.offsetWidth && !part.matches('.ghost'));
+	const places = parts.map((part) => {
+		const { left, width: size } = part.getBoundingClientRect();
+		return [part.matches('.keep') ? 'main' : part, { size, left: left - edge }];
+	});
+	return { width, main: getMain(), places: new Map(places) };
+};
+
+const settle = () => {
+	for (const animation of [widening?.animation, ...moving]) animation?.cancel();
+	for (const ghost of bar.querySelectorAll('.ghost')) ghost.remove();
+	widening = undefined;
+	moving = [];
+};
+
+// Everything slides from where it was to where it belongs now. The main button is one shape that changes its size and label.
+const morph = (before) => {
+	const after = measure();
+	const { width: from } = before;
+	const { width: to, main } = after;
+	if (Math.abs(from - to) >= 1) {
+		widening = { from, to, animation: animate(panel, [{ width: from + 'px' }, { width: to + 'px' }], MORPH_TIME) };
+		widening.animation.onfinish = () => {
+			widening = undefined;
+			layout();
+		};
+	}
+	for (const [key, { left, size }] of after.places) {
+		const element = key === 'main' ? main : key;
+		const old = before.places.get(key);
+		if (!old) moving.push(animate(element, [{ opacity: 0 }, {}], MORPH_TIME));
+		else if (Math.abs(old.left - left) >= 1 || (key === 'main' && Math.abs(old.size - size) >= 1)) {
+			const start = { transform: 'translateX(' + (old.left - left) + 'px)' };
+			const end = { transform: 'none' };
+			if (key === 'main') Object.assign(start, { width: old.size + 'px', minWidth: 0 }) && Object.assign(end, { width: size + 'px', minWidth: 0 });
+			moving.push(animate(element, [start, end], MORPH_TIME));
+		}
+	}
+	if (main && main !== before.main) moving.push(animate(main.firstElementChild, [{ opacity: 0.2 }, {}], MORPH_TIME));
+	for (const [key, { left, size }] of before.places) {
+		if (key === 'main' || after.places.has(key)) continue;
+
+		const ghost = key.cloneNode(true);
+		ghost.hidden = false;
+		ghost.classList.add('ghost');
+		ghost.setAttribute('aria-hidden', 'true');
+		ghost.inert = true;
+		Object.assign(ghost.style, { left: left + 'px', width: size + 'px' });
+		bar.insertBefore(ghost, key);
+		const leave = animate(ghost, [{}, { opacity: 0 }], MORPH_TIME / 2, { fill: 'forwards' });
+		leave.onfinish = () => ghost.remove();
+		moving.push(leave);
+	}
 };
 
 const getRow = ({ file, name, dir, title, kind, added, removed, deleted, isCurrent, logo }) => {
@@ -346,7 +415,10 @@ const getRow = ({ file, name, dir, title, kind, added, removed, deleted, isCurre
 
 const render = ({ files, count, logos, agentCount }) => {
 	const index = files.findIndex(({ isCurrent }) => isCurrent);
-	get('.agents').innerHTML = logos;
+	if (logos !== logosShown) {
+		get('.agents').innerHTML = logosShown = logos;
+		if (isFloating && fileCount) animate(get('.agents'), [{ opacity: 0.2 }, {}], MORPH_TIME);
+	}
 	document.body.style.setProperty('--agents', agentCount || 1);
 	setText(get('.changes span'), (count ? plural(count, 'change') : 'No changes'));
 	setText(get('.total'), index < 0 ? plural(files.length, 'file') : index + 1 + ' of ' + plural(files.length, 'file'));
@@ -368,12 +440,15 @@ const show = (data) => {
 	const wasFloating = isFloating;
 	const from = getFoldHeight();
 	const isNew = !fileCount || !wasFloating || leaving;
+	const before = !isNew && !grab && data.isFloating && data.files.length ? measure() : null;
+	settle();
 	leaving?.cancel();
 	leaving = undefined;
 	({ isFloating } = data);
 	fileCount = data.files.length;
 	document.body.classList.toggle('floating', isFloating);
 	render(data);
+	if (before) morph(before);
 	sent = '';
 	moveFold(wasFloating ? from : undefined);
 	if (isNew && fileCount) animate(panel, [{ opacity: 0 }, {}], 160);
@@ -402,7 +477,7 @@ panel.addEventListener('click', ({ target, detail }) => {
 	if (button === toggle) return setOpen(!isOpen);
 
 	const { action, file } = button.dataset;
-	// Review turns into Keep all changes under the cursor, so a double click must not decide the file it just opened.
+	// Next turns into Keep all changes under the cursor, so a double click must not decide the file it just opened.
 	if (detail > 1 && ['keepFile', 'undoFile', 'keepAll', 'undoAll'].includes(action)) return;
 
 	vscode.postMessage({ action, file });
@@ -492,9 +567,9 @@ exports.barHtml = ({ nonce, place, bottom }) => `<!DOCTYPE html>
 
 		<button class="undo" data-action="undoFile">Undo all</button>
 
-		<button class="keep" data-action="keepFile">Keep all changes</button>
+		<button class="keep" data-action="keepFile"><span>Keep all changes</span></button>
 
-		<button class="keep review" data-action="nextFile">Review</button>
+		<button class="keep review" data-action="nextFile" title="Go to the next file to review"><span>Next</span></button>
 	</div>
 
 	<div class="fold">

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- The floating bar says "Next" instead of "Review" when the open file has nothing left to review.
+- The floating bar slides and resizes smoothly when its buttons or numbers change.
+
 ## 1.0.1
 
 - The Timeline groups changes by the request they were made for, with a time range on each group. Changes logged by 1.0.0 are grouped by agent and pauses of more than 5 minutes.
