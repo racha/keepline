@@ -13,7 +13,7 @@ For Claude Code and Codex, in VS Code and Cursor.
 [![Tests](https://img.shields.io/github/actions/workflow/status/racha/keepline/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/racha/keepline/actions/workflows/test.yml)
 [![MIT licence](https://img.shields.io/github/license/racha/keepline?style=flat-square&label=licence&color=555)](LICENSE)
 
-[**Download**](#download) · [Install](#install) · [Floating bar](#floating-bar) · [Timeline](#timeline) · [How it works](#how-it-works) · [Limits](#limits)
+[**Download**](#download) · [Install](#install) · [Ask](#ask-for-a-change) · [Floating bar](#floating-bar) · [Timeline](#timeline) · [How it works](#how-it-works) · [Limits](#limits)
 
 <br>
 
@@ -28,11 +28,30 @@ For Claude Code and Codex, in VS Code and Cursor.
 | | |
 |---|---|
 | **Keep and Undo on every change** | Decide per change, per file, or for everything at once. No diff tab needed. |
+| **Ask for something else** | Type what you want changed right under the code, and Claude, Codex or Antigravity does it there. |
 | **Who changed what** | Each change carries the icon and colour of the agent that made it. |
 | **A floating bar** | Step through changes and files. It stays on screen, and you can drag it anywhere. |
 | **A Timeline** | Every agent change of the last 5 days. Revert one, make it again, or set a file back to that moment. |
 | **Terminal commands too** | In a Git project, files an agent changes from the terminal are listed as well. |
-| **Local** | Reviews stay in `~/.keepline` on your computer. The only network request is the update check, and you can turn it off. |
+| **Local** | Reviews stay in `~/.keepline` on your computer. Keepline itself only goes online to check for updates, which you can turn off. A request you type with Ask goes to the agent you pick. |
+
+## Ask for a change
+
+<img src="docs/ask.gif" alt="The pointer opens the Ask box on a change by Claude and types 'Round the total to 2 decimals'. Claude rewrites the line in place, and the pointer keeps it." width="100%">
+
+Press **Ask** on a change and type what you want instead. <kbd>Enter</kbd> sends it, and the new version takes the place of the old one, ready to keep or undo.
+
+You can also ask a question and read the answer in a bubble over the code. **Reply** continues from there, and the icon next to it takes the conversation to the agent's own chat.
+
+<img src="docs/answer.gif" alt="The pointer picks Codex in the Ask box and asks what happens if the cart is empty. The answer shows in a bubble over the code, and a reply gets a second answer." width="100%">
+
+Both recordings skip most of the wait for the agent, which was 4 to 10 seconds here.
+
+- The icon in the box picks who does it: Claude, Codex or Antigravity, whichever you have installed. It starts with the agent that made the change.
+- The agent continues from a copy of the session that made the change, so it knows the context and your open chat stays as it is. In a long session this uses more tokens.
+- It can read and edit files, but it can't run terminal commands.
+- **Stop** ends a request and leaves your text in the box. Edits it already made stay in the file for review.
+- <kbd>Cmd</kbd> <kbd>Enter</kbd> (<kbd>Ctrl</kbd> <kbd>Enter</kbd>) adds the lines to the agent's own chat instead, and copies your text so you can paste it there.
 
 ## Floating bar
 
@@ -142,6 +161,7 @@ If it passes, the release workflow in this repository built that exact file.
 |---|---|---|
 | Keep the change at the cursor | <kbd>Cmd</kbd> <kbd>Y</kbd> | <kbd>Ctrl</kbd> <kbd>Y</kbd> |
 | Undo the change at the cursor | <kbd>Cmd</kbd> <kbd>N</kbd> | <kbd>Ctrl</kbd> <kbd>N</kbd> |
+| Ask for something else at the cursor | <kbd>Option</kbd> <kbd>Cmd</kbd> <kbd>A</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> |
 
 They replace the editor's own shortcuts only while the open file has changes to review. "Keepline: Restore Last Undo" brings back the last undo.
 
@@ -164,7 +184,7 @@ The full version asks GitHub twice a day whether there is a newer release, and o
 3. Keepline compares the two and shows each change in the editor.
 4. Keep accepts the change. Undo puts the old lines back.
 
-"Connect Agents" adds hooks to the settings file of each agent you tick: `~/.claude/settings.json`, `~/.codex/hooks.json` or `~/.gemini/settings.json`. The old file is copied to `~/.keepline/backup` first.
+"Connect Agents" adds hooks to the settings file of each agent you tick: `~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.gemini/settings.json` or `~/.gemini/config/hooks.json` for Antigravity. The old file is copied to `~/.keepline/backup` first.
 
 For a terminal command the hooks can't know which files it will touch. In a Git project they ask Git which files changed, and take each original from the last commit or from a copy made just before the command. Images, other non-text files and files over 2 MB are kept or undone as a whole.
 
@@ -172,6 +192,8 @@ For a terminal command the hooks can't know which files it will touch. In a Git 
 
 - Edits by Cursor's own agent are not shown, whichever model it runs. Cursor has its own Keep and Undo for those.
 - Keepline has been tested on macOS only.
+- Antigravity has been tested with its command-line version only. In VS Code, Keepline accepts its edits inside Antigravity as soon as they are recorded, so that only Keep and Undo are left. It doesn't do that in a file where you have typed something since.
+- Ask takes one request at a time in each file. An agent that didn't make the change only knows the change and the file, not the chat. The same goes for Antigravity, which can't copy a session.
 - Gemini CLI can be connected, but it hasn't been tested with real edits. Codex's terminal commands haven't been tested with a real Codex session yet.
 - `.env` files are never recorded. Files over 100 MB are skipped.
 

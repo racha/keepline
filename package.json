@@ -2,11 +2,11 @@
 	"name": "keepline",
 	"displayName": "Keepline",
 	"description": "Keep or undo Claude Code, Codex and other agent edits in the normal editor, one block at a time.",
-	"version": "1.0.2",
+	"version": "1.1.0",
 	"publisher": "racha",
 	"icon": "media/icon.png",
 	"categories": ["AI", "Other"],
-	"keywords": ["claude", "claude code", "codex", "agent", "review", "diff", "undo"],
+	"keywords": ["claude", "claude code", "codex", "antigravity", "agent", "review", "diff", "undo"],
 	"repository": { "type": "git", "url": "https://github.com/racha/keepline.git" },
 	"bugs": { "url": "https://github.com/racha/keepline/issues" },
 	"pricing": "Free",
@@ -17,6 +17,12 @@
 	"enabledApiProposals": ["editorInsets", "contribEditorContentMenu"],
 	"scripts": { "test": "node --test test/*.test.js", "build": "node build.js" },
 	"contributes": {
+		"icons": {
+			"keepline-logo": {
+				"description": "Keepline",
+				"default": { "fontPath": "media/icon.woff", "fontCharacter": "\\E001" }
+			}
+		},
 		"configuration": {
 			"title": "Keepline",
 			"properties": {
@@ -55,6 +61,7 @@
 		"commands": [
 			{ "command": "keepline.keep", "title": "Keep Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },
 			{ "command": "keepline.undo", "title": "Undo Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },
+			{ "command": "keepline.ask", "title": "Ask for a Change Here", "category": "Keepline", "enablement": "keepline.hasBlocks" },
 			{ "command": "keepline.next", "title": "Next Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },
 			{ "command": "keepline.previous", "title": "Previous Change", "category": "Keepline", "enablement": "keepline.hasBlocks" },
 			{ "command": "keepline.keepFile", "title": "Keep all changes", "category": "Keepline", "enablement": "keepline.hasPending" },
@@ -120,7 +127,8 @@
 		},
 		"keybindings": [
 			{ "command": "keepline.keep", "key": "ctrl+y", "mac": "cmd+y", "when": "editorTextFocus && keepline.hasBlocks" },
-			{ "command": "keepline.undo", "key": "ctrl+n", "mac": "cmd+n", "when": "editorTextFocus && keepline.hasBlocks" }
+			{ "command": "keepline.undo", "key": "ctrl+n", "mac": "cmd+n", "when": "editorTextFocus && keepline.hasBlocks" },
+			{ "command": "keepline.ask", "key": "ctrl+shift+a", "mac": "alt+cmd+a", "when": "editorTextFocus && keepline.hasBlocks" }
 		]
 	}
 }

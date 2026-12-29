@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Each change has an "Ask" button (Option+Cmd+A, or Ctrl+Shift+A). Type what you want instead, and Claude, Codex or Antigravity changes it there. The icon in the box picks the agent. An answer to a question shows in a bubble over the code, where you can reply or continue in the agent's chat. Cmd+Enter or Ctrl+Enter adds the lines to the agent's chat.
+- Edits by Google Antigravity are tracked. Keepline offers to connect it, and Keep and Undo then replace Antigravity's own Accept and Reject.
+- The status bar shows Keepline's own icon.
+- The text on the buttons can't be selected any more.
+- A click beside the buttons puts the cursor at the end of the code line above them.
+
 ## 1.0.2
 
 - The floating bar says "Next" instead of "Review" when the open file has nothing left to review.

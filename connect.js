@@ -19,6 +19,8 @@ const AGENTS = {
 	codex: { label: 'Codex', file: '.codex/hooks.json', matcher: '^apply_patch$', shell: '^(Bash|exec|shell|shell_command|local_shell|exec_command|unified_exec)$', events: ['PreToolUse', 'PostToolUse'], timeout: 10 },
 	// Gemini counts its timeout in milliseconds.
 	gemini: { label: 'Gemini CLI', file: '.gemini/settings.json', matcher: '^(write_file|replace)$', shell: '^run_shell_command$', events: ['BeforeTool', 'AfterTool'], timeout: 10000 },
+	// Antigravity's file maps a name to a set of hooks, so ours sit under their own name.
+	antigravity: { label: 'Antigravity', file: '.gemini/config/hooks.json', isNamed: true, matcher: '^(edit_file|write_file)$', shell: '^run_command$', events: ['PreToolUse', 'PostToolUse'], timeout: 10 },
 };
 
 const settingsFile = (agent) => path.join(HOME, AGENTS[agent].file);
@@ -46,9 +48,10 @@ const isOurs = ({ hooks }) => (hooks || []).some(({ command }) => String(command
 
 // Codex remembers trust by position, so existing hooks keep their places and ours go last, the edit hook before the terminal one.
 const withHooks = (agent, text, isRemove) => {
-	const { events, matcher, shell, failed, timeout } = AGENTS[agent];
+	const { events, matcher, shell, failed, timeout, isNamed } = AGENTS[agent];
 	const settings = text ? JSON.parse(text) : {};
-	const hooks = settings.hooks || {};
+	const key = isNamed ? name : 'hooks';
+	const hooks = settings[key] || {};
 	const group = (pattern) => ({ matcher: pattern, hooks: [{ type: 'command', command: `node "${HOOK}" ${agent}`, timeout }] });
 	const ours = { ...Object.fromEntries(events.map((event) => [event, [group(matcher), group(shell)]])), ...(failed && { [failed]: [group(shell)] }) };
 	for (const [event, added] of Object.entries(ours)) {
@@ -56,8 +59,8 @@ const withHooks = (agent, text, isRemove) => {
 		if (groups.length) hooks[event] = groups;
 		else delete hooks[event];
 	}
-	if (Object.keys(hooks).length) settings.hooks = hooks;
-	else delete settings.hooks;
+	if (Object.keys(hooks).length) settings[key] = hooks;
+	else delete settings[key];
 
 	const [, indent = '  '] = text.match(/^[{[]\r?\n([ \t]+)/) || [];
 	return JSON.stringify(settings, null, indent) + (!text || text.endsWith('\n') ? '\n' : '');

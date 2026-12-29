@@ -65,6 +65,22 @@ const hideHolder = () => createStyle([[':root .composite-bar .action-item:has([a
 
 exports.widenInsets = () => createStyle([[`:root .view-zones > :not([style*="height: 0px"]) > ${FRAME}`, 'width: calc(100% + 1000px) !important;']]);
 
+// The part of the page past its lines lies over the code, so all of it but the answer is cut away and clicks reach the code.
+exports.giveRoom = ({ id, isAbove, ...sizes }) => {
+	const { px, left, right } = Object.fromEntries(Object.entries(sizes).map(([key, value]) => [key, Number(value) || 0]));
+	if (!px || !/^[\w-]+$/.test(id)) return undefined;
+
+	const frame = `${FRAME}[src*="id=${id}"]`;
+	const edge = `calc(100% - ${px}px)`;
+	const shape = isAbove
+		? `0 ${px}px, ${left}px ${px}px, ${left}px 0, ${right}px 0, ${right}px ${px}px, 100% ${px}px, 100% 100%, 0 100%`
+		: `0 0, 100% 0, 100% ${edge}, ${right}px ${edge}, ${right}px 100%, ${left}px 100%, ${left}px ${edge}, 0 ${edge}`;
+	return createStyle([
+		[`:root .view-zones > div:has(> ${frame})`, 'z-index: 20 !important;'],
+		[`:root .view-zones > div > ${frame}`, `position: relative !important; top: ${isAbove ? -px : 0}px !important; height: calc(100% + ${px}px) !important; clip-path: polygon(${shape}) !important;`],
+	]);
+};
+
 const getOpenRule = (name) => (name === CLOSED ? ':has(.monaco-workbench.nosidebar)' : `:has(.monaco-workbench:not(.nosidebar) .part.sidebar [id="${name}"])`);
 
 const getSideBars = () => {

@@ -12,7 +12,7 @@ const { ROOT } = require('./hook');
 const { ID, HOME, AGENTS, read, save, setHooks, copyHook, editArgv } = require('./connect');
 const { name, version, publisher, displayName, description, engines } = require('./package.json');
 
-const FILES = ['package.json', 'extension.js', 'review.js', 'agents.js', 'store.js', 'views.js', 'bar.js', 'update.js', 'sidebar.js', 'history.js', 'hook.js', 'connect.js', 'media/icon.svg', 'media/icon.png'];
+const FILES = ['package.json', 'extension.js', 'review.js', 'agents.js', 'ask.js', 'store.js', 'views.js', 'bar.js', 'update.js', 'sidebar.js', 'history.js', 'hook.js', 'connect.js', 'media/icon.svg', 'media/icon.png', 'media/icon.woff'];
 
 const EDITORS = {
 	'VS Code': { cli: '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code', argv: '.vscode/argv.json' },
@@ -25,7 +25,7 @@ const pack = () => {
 	const inside = path.join(build, 'extension');
 	fs.mkdirSync(path.join(inside, 'media'), { recursive: true });
 	for (const file of FILES) fs.copyFileSync(path.join(__dirname, file), path.join(inside, file));
-	fs.writeFileSync(path.join(build, '[Content_Types].xml'), '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".svg" ContentType="image/svg+xml"/><Default Extension=".png" ContentType="image/png"/><Default Extension=".vsixmanifest" ContentType="text/xml"/></Types>\n');
+	fs.writeFileSync(path.join(build, '[Content_Types].xml'), '<?xml version="1.0" encoding="utf-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension=".json" ContentType="application/json"/><Default Extension=".js" ContentType="application/javascript"/><Default Extension=".svg" ContentType="image/svg+xml"/><Default Extension=".png" ContentType="image/png"/><Default Extension=".woff" ContentType="font/woff"/><Default Extension=".vsixmanifest" ContentType="text/xml"/></Types>\n');
 	fs.writeFileSync(path.join(build, 'extension.vsixmanifest'), `<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
 <Metadata><Identity Language="en-US" Id="${name}" Version="${version}" Publisher="${publisher}"/><DisplayName>${displayName}</DisplayName><Description xml:space="preserve">${description}</Description><Categories>Other</Categories><Icon>extension/media/icon.png</Icon><Properties><Property Id="Microsoft.VisualStudio.Code.Engine" Value="${engines.vscode}"/></Properties></Metadata>

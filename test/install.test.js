@@ -35,6 +35,23 @@ test('hooks written by an older version are brought up to date in place', () => 
 	assert.equal(PreToolUse.length, 3);
 });
 
+test("Antigravity's hooks sit under their own name, next to others", () => {
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), 'keepline-'));
+	const env = { ...process.env, KEEPLINE_USER_HOME: home, KEEPLINE_HOME: path.join(home, 'store') };
+	const run = (...args) => execFileSync(process.execPath, [path.join(__dirname, '..', 'install.js'), '--hooks-only', '--agents', 'antigravity', ...args], { env });
+	const file = path.join(home, '.gemini/config/hooks.json');
+	const original = `${JSON.stringify({ mine: { Stop: [{ command: 'mine' }] } }, null, 2)}\n`;
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, original);
+	run();
+	run();
+	const { mine, keepline } = JSON.parse(fs.readFileSync(file, 'utf8'));
+	assert.equal(mine.Stop.length, 1);
+	assert.deepEqual(keepline.PostToolUse.map(({ matcher }) => matcher), ['^(edit_file|write_file)$', '^run_command$']);
+	run('--remove');
+	assert.equal(fs.readFileSync(file, 'utf8'), original);
+});
+
 test('hooks go last, install twice cleanly, and removal restores the file', () => {
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), 'keepline-'));
 	const env = { ...process.env, KEEPLINE_USER_HOME: home, KEEPLINE_HOME: path.join(home, 'store') };

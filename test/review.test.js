@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getEol, undoAll, diffLines, getBlocks, keepBlock, undoBlock, splitLines } = require('../review');
+const { getEol, undoAll, diffLines, getBlocks, keepBlock, undoBlock, splitLines, isMixed } = require('../review');
 
 const entryOf = (content, ...steps) => {
 	let from = content;
@@ -163,4 +163,13 @@ test('a large file diffs quickly', () => {
 	const started = Date.now();
 	diffLines(original, original.map((line, index) => (index % 50 ? line : `${line} changed`)));
 	assert.ok(Date.now() - started < 1000);
+});
+
+test("Antigravity's view of both versions is told apart from typing", () => {
+	const [old, now] = ['a\n\treturn null;\nb\n', "a\n\treturn 'test';\nb\n"];
+	const both = "a\n\treturn null;\n\treturn 'test';\nb\n";
+	assert.equal(isMixed(both, now, [old]), true);
+	assert.equal(isMixed(now, now, [old]), false);
+	assert.equal(isMixed(`${both}mine\n`, now, [old]), false);
+	assert.equal(isMixed(both.replace("'test'", "'tests'"), now, [old]), false);
 });

@@ -8,13 +8,14 @@ const { setTimeout: wait } = require('node:timers/promises');
 const { randomBytes } = require('node:crypto');
 const { getAgent } = require('./agents');
 const history = require('./history');
+const { ASKERS, ask } = require('./ask');
 const { createStatus, createSidebar, createTimeline } = require('./sidebar');
-const { createBar, widenInsets } = require('./bar');
+const { createBar, giveRoom, widenInsets } = require('./bar');
 const { createUpdater } = require('./update');
 const { ID, AGENTS, read, save, editArgv, setHooks, copyHook, readTrust, isCurrent, isConnected, isInstalled } = require('./connect');
-const { logo, controlsHtml, removedHtml } = require('./views');
+const { logo, answerHtml, controlsHtml, removedHtml } = require('./views');
 const { isInside, loadEntry, saveEntry, listPending } = require('./store');
-const { undoAll, getBlocks, keepBlock, undoBlock, splitLines } = require('./review');
+const { undoAll, getBlocks, isMixed, keepBlock, undoBlock, splitLines } = require('./review');
 const { makeDir, readRaw, readText, realPath, keepText, logChange, BASELINES, entryFile } = require('./hook');
 
 const NAME = 'Keepline';
@@ -27,8 +28,13 @@ const MAX_TITLE = 80;
 const TRUST_WAIT = 2000;
 const TRUST_TRIES = 150;
 const DECLINED = 'keepline.declined';
+const ANTIGRAVITY = 'google.google-antigravity';
+const NO_ANTIGRAVITY = 'keepline.noAntigravity';
 const NO_BUTTONS = 'keepline.noButtons';
 const PAST = 'keepline-history';
+const MAX_REPLY = 400;
+// Each agent's own add-on has a command that puts the selected lines in its open chat.
+const CHATS = { claude: 'claude-vscode.insertAtMention', codex: 'chatgpt.addToThread', antigravity: 'antigravity.insertSnippet' };
 
 const { window, workspace, commands } = vscode;
 
@@ -106,6 +112,9 @@ exports.activate = (context) => {
 	const reviews = new WeakMap();
 	const views = new Map();
 	const undone = [];
+	// The request being typed or worked on, or its answer, one for each file.
+	const asks = new Map();
+	let askers = [];
 	let hidden = new Set();
 	const saved = new WeakMap();
 	let queue = Promise.resolve();
@@ -142,13 +151,26 @@ exports.activate = (context) => {
 
 	const findBlock = (blocks, line) => blocks.find(({ bStart, bEnd }) => line < Math.max(bEnd, bStart + 1)) || blocks[0];
 
-	const getSpecs = (editor, { blocks }) => {
+	const findAsker = ({ agents }) => agents.findLast((agent) => ASKERS[agent]) || askers[0];
+
+	const getAsk = ({ file, blocks }, block) => {
+		const item = asks.get(file);
+		if (!item || findBlock(blocks, item.line) !== block) return undefined;
+
+		// An answer goes away with its change, and must not show up at the next one.
+		const { line, isOpen, isWorking, removed } = item;
+		if (!isOpen && !isWorking && (line < block.bStart || line >= Math.max(block.bEnd, block.bStart + 1) || removed !== block.removed.join('\n'))) return undefined;
+		return item;
+	};
+
+	const getSpecs = (editor, { file, blocks }) => {
 		if (!blocks.length) return [];
 
 		const layout = getLayout(editor);
 		const { height } = layout;
 		const shape = JSON.stringify(layout);
 		const active = findBlock(blocks, editor.selection.active.line);
+		const known = askers.map((id) => ({ id, ...getAgent(id) }));
 
 		return blocks.flatMap((block, index) => {
 			const { bStart, bEnd, agents, removed } = block;
@@ -156,23 +178,50 @@ exports.activate = (context) => {
 			const lines = isDeletion ? removed : [];
 			const label = `${index + 1} of ${blocks.length}`;
 			const isActive = block === active;
-			const controls = { block, label, isActive, lines, agents, height: height + lines.length, line: bEnd - 1, key: `bar ${agents} ${shape} ${lines.join('\n')}`, render: controlsHtml };
+			const item = getAsk({ file, blocks }, block);
+			const controls = { block, label, isActive, lines, askers: known, ask: item, askState: item && `${getMode(item)} ${item.opened}`, agents, height: height + lines.length, line: bEnd - 1, key: `bar ${agents} ${askers} ${shape} ${lines.join('\n')}`, render: controlsHtml };
 			if (isDeletion || !removed.length) return [controls];
 
 			return [{ agents, lines: removed, line: bStart - 1, height: removed.length, key: `removed ${shape} ${removed.join('\n')}`, render: removedHtml }, controls];
 		}).map((spec) => ({ ...layout, ...spec }));
 	};
 
-	const post = ({ inset, label, isActive }) => label && inset.webview.postMessage({ label, isActive });
+	const getMode = ({ isOpen, isWorking }) => (isWorking ? 'working' : isOpen ? 'open' : 'answer');
+
+	const post = ({ inset, label, isActive, ask: item }) => {
+		if (!label) return;
+
+		if (!item) return void inset.webview.postMessage({ label, isActive });
+
+		const { text, agent, isTyping, talk } = item;
+		const { question, answer, from } = talk.at(-1) || {};
+		inset.webview.postMessage({ label, isActive, ask: { text, from, agent, question, isTyping, mode: getMode(item), answer: answer && answerHtml(answer) } });
+	};
 
 	const createInset = (editor, spec) => {
 		const { line, height, render, agents = [] } = spec;
 		const inset = window.createWebviewTextEditorInset(editor, line, height, { enableScripts: true });
 		const record = { ...spec, inset, created: line };
-		inset.onDidDispose(() => (record.isGone = true));
-		inset.webview.onDidReceiveMessage(({ ready, action, scroll }) => {
+		inset.onDidDispose(() => {
+			record.isGone = true;
+			record.room?.dispose();
+		});
+		inset.webview.onDidReceiveMessage(({ ready, action, scroll, isCaret, draft, isTyping, text, agent, room }) => {
 			if (ready) return post(record);
 			if (scroll) return scrollEditor(editor, scroll);
+			if (isCaret) return putCaret(editor, record.line);
+			if (agent) return void (record.ask && ASKERS[agent] && (record.ask.agent = agent));
+			if (room) {
+				if (record.isGone) return;
+
+				const old = record.room;
+				record.room = giveRoom(room);
+				return old?.dispose();
+			}
+			if (draft !== undefined) return void (record.ask && (record.ask.text = draft));
+			// Kept so that the box gets the keyboard back when an edit higher up makes the editor draw it again.
+			if (isTyping !== undefined) return void (record.ask && !record.isGone && (record.ask.isTyping = isTyping));
+			if (askActions[action]) return handleAsk(action, editor, record.block, text);
 			if (action) return run(action, editor, record.block);
 		});
 		inset.webview.html = render({ ...spec, rows: height, agents: agents.map(getAgent), nonce: randomBytes(16).toString('hex') });
@@ -209,9 +258,9 @@ exports.activate = (context) => {
 		try {
 			for (const [spec, record] of reused) {
 				if (record) {
-					const { block, label, isActive } = spec;
-					const isStale = record.label !== label || record.isActive !== isActive;
-					Object.assign(record, { block, label, isActive });
+					const { block, label, isActive, ask: item, askState } = spec;
+					const isStale = record.label !== label || record.isActive !== isActive || record.askState !== askState;
+					Object.assign(record, { block, label, isActive, ask: item, askState });
 					if (isStale) post(record);
 					insets.push(record);
 				} else if (spec.line >= first && spec.line <= last) insets.push(createInset(editor, spec));
@@ -272,11 +321,33 @@ exports.activate = (context) => {
 		bar.update({ files, agentCount, count: blocks.length || Number(isWhole), logos: logosOf(agents) });
 	};
 
+	// Antigravity keeps both versions of a change in the editor as unsaved text until its own Accept is used, which leaves nothing to compare.
+	// Its edit is recorded by then, so Accept only clears that view. With anything typed in between, it is left alone.
+	const settled = new WeakMap();
+	const settleAntigravity = () => {
+		if (!vscode.extensions.getExtension(ANTIGRAVITY)?.isActive) return;
+
+		for (const document of workspace.textDocuments.filter(({ isDirty, uri }) => isDirty && uri.scheme === 'file')) {
+			const { uri, version } = document;
+			const file = realPath(uri.fsPath);
+			if (settled.get(document) === version || !pending.some((item) => item.file === file && item.agents.includes('antigravity'))) continue;
+
+			const olds = history.load().filter(({ path: name, agent, isOpen, from }) => name === file && agent === 'antigravity' && isOpen && from).map(({ from }) => history.getText(from));
+			const disk = readText(file);
+			if (!disk?.existed || !isMixed(document.getText(), disk.content, olds)) continue;
+
+			settled.set(document, version);
+			commands.executeCommand('antigravity.inlineDiff.acceptAll', uri).then(schedule, (error) => log.warn(`Antigravity's own view could not be cleared. ${error.message}`));
+		}
+	};
+
 	const refresh = () => {
 		clearTimeout(timer);
 		try {
 			const folders = (workspace.workspaceFolders || []).filter(({ uri }) => uri.scheme === 'file').map(({ uri }) => realPath(uri.fsPath));
 			pending = listPending(folders);
+			askers = Object.keys(ASKERS).filter(isInstalled);
+			settleAntigravity();
 			updateTimeline(folders);
 			const editors = window.visibleTextEditors.filter(isReviewable);
 			for (const editor of views.keys()) if (!editors.includes(editor)) clear(editor);
@@ -296,7 +367,7 @@ exports.activate = (context) => {
 			log.error(error);
 		}
 
-		status.text = `$(diff) ${plural(pending.length, 'file')} to review`;
+		status.text = `$(keepline-logo) ${plural(pending.length, 'file')} to review`;
 		if (pending.length) status.show();
 		else status.hide();
 	};
@@ -310,6 +381,12 @@ exports.activate = (context) => {
 	const redraw = () => {
 		[...views.keys()].forEach(clear);
 		schedule();
+	};
+
+	// A click on the empty part of a bar's row lands at the end of the code line above it.
+	const putCaret = async ({ document, viewColumn }, line) => {
+		const { end } = document.lineAt(Math.min(Math.max(line, 0), document.lineCount - 1)).range;
+		await window.showTextDocument(document, { viewColumn, selection: new vscode.Range(end, end) });
 	};
 
 	const reveal = (editor, { bStart }) => {
@@ -702,7 +779,10 @@ exports.activate = (context) => {
 			}
 
 			const block = given || findBlock(review.blocks, editor.selection.active.line);
+			const asked = (action === 'keep' || action === 'undo') && getAsk(review, block);
+			if (asked?.isWorking) throw new Error(`${getAgent(asked.agent).name} is still working on this change. Stop it first.`);
 			const line = await actions[action]({ document, review, block });
+			if (asked && line !== null) asks.delete(review.file);
 			refresh();
 			if (line === null) return;
 
@@ -717,6 +797,136 @@ exports.activate = (context) => {
 
 	// One at a time, so quick repeated presses each act on the result of the one before.
 	const run = (...args) => (queue = queue.then(() => perform(...args)));
+
+	// The add-ons bring their own copy, so the commands don't have to be installed.
+	const findClaude = () => {
+		const name = process.platform === 'win32' ? 'claude.exe' : 'claude';
+		const folder = vscode.extensions.getExtension('anthropic.claude-code')?.extensionPath;
+		return [folder && path.join(folder, 'resources', 'native-binary', name), path.join(os.homedir(), '.local', 'bin', name)].filter(Boolean).find(fs.existsSync) || name;
+	};
+
+	const findAntigravity = () => {
+		const name = process.platform === 'win32' ? 'agy.exe' : 'agy';
+		return [path.join(os.homedir(), '.gemini', 'bin', name), path.join(os.homedir(), '.local', 'bin', name)].find(fs.existsSync) || name;
+	};
+
+	// The answer shows at the change. A notice is only needed where that can't be seen.
+	const showAnswer = async ({ document, block, agent, talk, text, reply }) => {
+		const { name } = getAgent(agent);
+		const { uri, fileName } = document;
+		if (!reply || !hasInsets) return window.showInformationMessage(`${name}: ${reply.slice(0, MAX_REPLY) || 'nothing was changed.'}`, 'OK');
+
+		const file = realPath(uri.fsPath);
+		const { line } = asks.get(file);
+		const now = getReview(document)?.blocks.find(({ bStart, bEnd }) => line >= bStart && line < Math.max(bEnd, bStart + 1));
+		if (!now) return window.showInformationMessage(`${name}: ${reply.slice(0, MAX_REPLY)}`, 'OK');
+
+		asks.set(file, { line, agent, text: '', opened: Date.now(), removed: block.removed.join('\n'), talk: [...talk, { question: text, answer: reply, from: agent }] });
+		const at = Math.max(0, now.bEnd - 1);
+		if (window.visibleTextEditors.some((editor) => editor.document === document && editor.visibleRanges.some(({ start, end }) => start.line <= at && at <= end.line))) return;
+
+		const show = 'Show';
+		if (await window.showInformationMessage(`${name} answered your question in ${path.basename(fileName)}.`, show) === show) reveal(await window.showTextDocument(uri), { bStart: at });
+	};
+
+	const getTarget = (editor, given) => {
+		const review = getReview(editor.document);
+		if (!review?.blocks.length) return null;
+
+		const block = (given && review.blocks.find(({ bStart }) => bStart === given.bStart)) || findBlock(review.blocks, editor.selection.active.line);
+		return { review, block, agent: getAsk(review, block)?.agent || findAsker(block) };
+	};
+
+	const askActions = {
+		ask: async (editor, { review, block, agent }) => {
+			const { file } = review;
+			const old = asks.get(file);
+			if (!agent) throw new Error('Claude Code, Codex or Antigravity has to be installed for this.');
+			if (old?.isWorking) throw new Error(`one request at a time in ${path.basename(file)}. The last one is still being worked on.`);
+			if (!hasInsets) {
+				const text = await window.showInputBox({ title: `Ask ${getAgent(agent).name} to change this`, value: old?.text });
+				if (text) await askActions.sendAsk(editor, { review, block, agent }, text);
+				return;
+			}
+			asks.set(file, { agent, talk: [], line: block.bStart, text: old?.text || '', opened: Date.now(), isOpen: true, isTyping: true });
+		},
+		replyAsk: (_, { review }) => {
+			const { file } = review;
+			const item = asks.get(file);
+			if (item && !item.isWorking) asks.set(file, { ...item, opened: Date.now(), isOpen: true, isTyping: true });
+		},
+		dropAsk: async ({ document, viewColumn }, { review }) => {
+			if (!asks.get(review.file)?.isWorking) asks.delete(review.file);
+			await window.showTextDocument(document, { viewColumn });
+		},
+		closeAsk: async ({ document, viewColumn }, { review }) => {
+			const { file } = review;
+			const item = asks.get(file);
+			if (item?.talk.length) asks.set(file, { ...item, text: '', opened: Date.now(), isOpen: false });
+			else asks.delete(file);
+			await window.showTextDocument(document, { viewColumn });
+		},
+		stopAsk: (_, { review }) => asks.get(review.file)?.stop?.abort(),
+		askInChat: async ({ document, viewColumn }, { review, block, agent }, text) => {
+			const { name } = getAgent(agent);
+			const { bStart, bEnd } = block;
+			if (!(await commands.getCommands(true)).includes(CHATS[agent])) throw new Error(`the ${name} add-on is not installed here, so there is no chat to add this to.`);
+
+			const last = Math.min(Math.max(bStart, bEnd - 1), document.lineCount - 1);
+			await window.showTextDocument(document, { viewColumn, selection: new vscode.Range(Math.min(bStart, last), 0, last, document.lineAt(last).text.length) });
+			const said = (asks.get(review.file)?.talk || []).map(({ question, answer }) => `I asked: ${question}\nThe answer was: ${answer}`);
+			const note = [...said, text.trim()].filter(Boolean).join('\n\n');
+			if (note) await vscode.env.clipboard.writeText(note);
+			await commands.executeCommand(CHATS[agent]);
+			asks.delete(review.file);
+			if (note) window.showInformationMessage(`${NAME}: these lines are in the ${name} chat. ${said.length ? 'What was said here' : 'Your request'} is copied, so paste it there.`);
+		},
+		sendAsk: async ({ document, viewColumn }, { review, block, agent }, text) => {
+			const { file, raw } = review;
+			const { name } = getAgent(agent);
+			if (!text?.trim()) return;
+			if (asks.get(file)?.isWorking) return;
+			if (isBehind(document, file)) throw new Error(`${path.basename(file)} changed on disk just now. Try again.`);
+			// The agent reads the file from disk.
+			if (document.isDirty && !(await document.save())) throw new Error(`${path.basename(file)} could not be saved.`);
+
+			const { bStart } = block;
+			const began = Date.now();
+			const stop = new AbortController();
+			const { talk = [] } = getAsk(review, block) || {};
+			const isOther = !block.agents.includes(agent);
+			const item = { text, stop, talk, agent, line: bStart, opened: began, isWorking: true, removed: block.removed.join('\n') };
+			asks.set(file, item);
+			refresh();
+			await window.showTextDocument(document, { viewColumn });
+			try {
+				const cwd = realPath(workspace.getWorkspaceFolder(document.uri)?.uri.fsPath || path.dirname(file));
+				const session = isOther ? undefined : history.load().findLast((event) => event.path === file && event.agent === agent && event.session)?.session;
+				const { removed, added: now } = toLines(document, block);
+				const reply = await ask({ cwd, text, agent, session, removed, isOther, talk: talk.map(({ from, ...said }) => ({ ...said, isOwn: from === agent })), line: bStart + 1, added: now, lines: splitLines(document.getText()), signal: stop.signal, name: path.relative(cwd, file), program: { claude: findClaude, codex: findCodex, antigravity: findAntigravity }[agent]() });
+				log.info(`${name} answered after ${Math.round((Date.now() - began) / 1000)} s.`);
+				const isSame = readRaw(entryFile(file)) === raw;
+				if (isSame) showAnswer({ document, block, agent, talk, text, reply }).catch((error) => log.error(error));
+				if (asks.get(file) === item) asks.delete(file);
+			} catch (error) {
+				// The text stays in the box, so nothing has to be typed again.
+				asks.set(file, { text, talk, agent, line: item.line, opened: Date.now(), isOpen: true });
+				if (!stop.signal.aborted) throw new Error(`${name} could not do this. ${error.message}`);
+			}
+		},
+	};
+
+	// Runs next to the queue, because a request can take a minute and Keep and Undo must go on working elsewhere.
+	const handleAsk = async (action, editor, given, text) => {
+		try {
+			const target = editor && getTarget(editor, given);
+			if (target) await askActions[action](editor, target, text);
+		} catch (error) {
+			log.error(error);
+			window.showErrorMessage(`${NAME}: ${error.message}`);
+		}
+		if (!isDisposed) refresh();
+	};
 
 	const restoreItem = async (item) => {
 		const { uri, raw, file, text, after, isCreated } = item;
@@ -900,13 +1110,29 @@ exports.activate = (context) => {
 		if (answer === turnOn) await allowButtons();
 	};
 
+	const offerAntigravity = async () => {
+		if (!vscode.extensions.getExtension(ANTIGRAVITY) || isConnected('antigravity') || context.globalState.get(NO_ANTIGRAVITY)) return;
+
+		const connectNow = 'Connect';
+		const never = "Don't Ask Again";
+		const answer = await window.showInformationMessage(`${NAME} can review Antigravity's edits too. That adds hooks to ~/${AGENTS.antigravity.file}, and Keep and Undo then replace Antigravity's own Accept and Reject.`, connectNow, never);
+		if (answer === never) context.globalState.update(NO_ANTIGRAVITY, true);
+		if (answer !== connectNow) return;
+
+		copyHook();
+		setHooks('antigravity', false);
+		updateBar();
+		window.showInformationMessage(`${NAME}: Antigravity is connected. Reload the window, then start a new Antigravity chat.`, 'OK');
+	};
+
 	const offerSetup = async () => {
 		if (Object.keys(AGENTS).some(isConnected)) {
 			copyHook();
 			// Hooks from an older version miss the newer tools. Codex then asks to trust the added ones.
 			for (const agent of Object.keys(AGENTS)) if (isConnected(agent) && !isCurrent(agent)) setHooks(agent, false);
 			await checkTrust();
-			return offerTrust();
+			await offerTrust();
+			return offerAntigravity();
 		}
 		if (context.globalState.get(DECLINED)) return;
 
@@ -987,7 +1213,9 @@ exports.activate = (context) => {
 				const { removed } = block;
 				const more = removed.length > 1 ? ` (+${plural(removed.length - 1, 'line')})` : '';
 				const old = removed.length ? [new vscode.CodeLens(range, { title: `− ${toTitle(removed[0])}${more}`, tooltip: 'Show the removed lines', command: 'keepline.showRemoved', arguments: [document.uri, line] })] : [];
-				return [link('Keep', 'keep'), link('Undo', 'undo'), link(`${index + 1} of ${blocks.length} · ${names}`, 'next'), ...old];
+				const item = getAsk(getReview(document), block);
+				const asking = item?.isWorking ? [link(`${getAgent(item.agent).name} is working… Stop`, 'stopAsk')] : findAsker(block) ? [link('Ask', 'ask')] : [];
+				return [link('Keep', 'keep'), link('Undo', 'undo'), ...asking, link(`${index + 1} of ${blocks.length} · ${names}`, 'next'), ...old];
 			});
 		},
 	};
@@ -1022,6 +1250,7 @@ exports.activate = (context) => {
 		...['keep', 'undo', 'next', 'previous', 'keepFile', 'undoFile', 'keepAll', 'undoAll', 'nextFile', 'previousFile'].map((action) => {
 			return commands.registerCommand(`keepline.${action}`, (uri, block) => run(action, findEditor(uri), block?.agents ? block : undefined));
 		}),
+		...['ask', 'stopAsk'].map((action) => commands.registerCommand(`keepline.${action}`, (uri, block) => handleAsk(action, findEditor(uri), block?.agents ? block : undefined))),
 		window.onDidChangeVisibleTextEditors(schedule),
 		window.onDidChangeActiveTextEditor(schedule),
 		window.onDidChangeTextEditorViewColumn(redraw),
@@ -1044,11 +1273,14 @@ exports.activate = (context) => {
 				if (editor.document !== document) continue;
 				for (const change of contentChanges) for (const record of insets) record.line = shiftLine(record.line, change);
 			}
+			const item = asks.size && document.uri.scheme === 'file' && asks.get(realPath(document.uri.fsPath));
+			if (item) for (const change of contentChanges) item.line = shiftLine(item.line, change);
 			if (document.uri.scheme === 'file' && contentChanges.length) schedule();
 		}),
 		{
 			dispose: () => {
 				isDisposed = true;
+				for (const { stop } of asks.values()) stop?.abort();
 				watcher.close();
 				clearInterval(poll);
 				clearTimeout(timer);

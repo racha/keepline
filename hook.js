@@ -370,8 +370,18 @@ const dropOldStages = () => {
 	}
 };
 
+// Antigravity names everything differently, and sends the text of the request but no id for it.
+const normalize = (payload) => {
+	const { toolCall, conversationId, lastUserInput } = payload;
+	if (!toolCall) return payload;
+
+	const { id, args } = toolCall;
+	const { Path: file, CommandLine: command } = args || {};
+	return { ...payload, session_id: conversationId, prompt_id: hash(`${conversationId}:${lastUserInput}`), tool_use_id: id, tool_input: { file_path: file, command } };
+};
+
 const run = () => {
-	const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
+	const payload = normalize(JSON.parse(fs.readFileSync(0, 'utf8')));
 	// Cursor also runs the hooks in Claude's settings file for its own agent, which has its own Keep and Undo.
 	if (payload.cursor_version) return;
 
@@ -385,7 +395,8 @@ const run = () => {
 
 	// Grok also runs the hooks in Claude's settings file, and only its environment gives it away.
 	const agent = process.env.GROK_HOOK_EVENT ? 'grok' : process.argv[2] || 'other';
-	origin = { session: payload.session_id || payload.sessionId, turn: payload.prompt_id || payload.turn_id };
+	// A request from the review bar runs in a copy of a session, which is gone afterwards. The edit belongs to the original.
+	origin = { session: process.env.KEEPLINE_SESSION || payload.session_id || payload.sessionId, turn: payload.prompt_id || payload.turn_id };
 	const callId = `${agent}:${payload.tool_use_id || payload.toolUseId || payload.session_id || payload.sessionId || ''}`;
 
 	if (isShell) {

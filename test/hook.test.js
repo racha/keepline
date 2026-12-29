@@ -234,6 +234,15 @@ test('Gemini event names work', () => {
 	assert.equal(box.entries()[0].edits[0].agent, 'gemini');
 });
 
+test('Antigravity edits are recorded from its own kind of event', () => {
+	const box = setup();
+	const payload = { cwd: box.file('.'), conversationId: 'c', lastUserInput: 'add g', toolCall: { id: '1', name: 'write_file', args: { Path: box.file('g.ts'), Content: 'x\n' } } };
+	box.run('antigravity', { ...payload, hookEventName: 'PreToolUse' });
+	fs.writeFileSync(box.file('g.ts'), 'x\n');
+	box.run('antigravity', { ...payload, hookEventName: 'PostToolUse' });
+	assert.equal(box.entries()[0].edits[0].agent, 'antigravity');
+});
+
 test('overlapping edits credit each agent with its own lines', () => {
 	const box = setup();
 	fs.writeFileSync(box.file('a.ts'), 'a\nb\n');

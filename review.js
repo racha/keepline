@@ -238,4 +238,12 @@ const undoAll = (entry, text) => {
 	return lines;
 };
 
-module.exports = { getEol, undoAll, diffLines, getBlocks, keepBlock, undoBlock, splitLines };
+// Antigravity shows a change by writing the removed lines back between the new ones. True when `shown` is exactly that, with nothing typed in it.
+const isMixed = (shown, text, olds) => {
+	const lines = splitLines(shown);
+	const old = new Set(olds.flatMap(splitLines));
+	const added = diffLines(splitLines(text), lines);
+	return !!added.length && added.every(({ aStart, aEnd, bStart, bEnd }) => aStart === aEnd && lines.slice(bStart, bEnd).every((line) => old.has(line)));
+};
+
+module.exports = { isMixed, getEol, undoAll, diffLines, getBlocks, keepBlock, undoBlock, splitLines };
