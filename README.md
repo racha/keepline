@@ -13,11 +13,11 @@ For Claude Code and Codex, in VS Code and Cursor.
 [![Tests](https://img.shields.io/github/actions/workflow/status/racha/keepline/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/racha/keepline/actions/workflows/test.yml)
 [![MIT licence](https://img.shields.io/github/license/racha/keepline?style=flat-square&label=licence&color=555)](LICENSE)
 
-[**Download**](#download) · [Install](#install) · [Timeline](#timeline) · [How it works](#how-it-works) · [Limits](#limits)
+[**Download**](#download) · [Install](#install) · [Floating bar](#floating-bar) · [Timeline](#timeline) · [How it works](#how-it-works) · [Limits](#limits)
 
 <br>
 
-<img src="docs/full.png" alt="Three agent changes in a file, each with Keep and Undo buttons, next to the list of changes and the Timeline" width="100%">
+<img src="docs/review.gif" alt="Edits by Claude and Codex appear in a file. The pointer keeps one, undoes the next, keeps the rest from the floating bar and moves on to the next file." width="100%">
 
 </div>
 
@@ -34,9 +34,20 @@ For Claude Code and Codex, in VS Code and Cursor.
 | **Terminal commands too** | In a Git project, files an agent changes from the terminal are listed as well. |
 | **Local** | Reviews stay in `~/.keepline` on your computer. The only network request is the update check, and you can turn it off. |
 
+## Floating bar
+
+<img src="docs/bar.gif" alt="The floating bar opens its list of changed files, switches between three files, is dragged to another spot and jumps back to the bottom." width="100%">
+
+The bar shows how many changes the open file has and how many files are waiting.
+
+- **Switch files** with the arrows, or click the file count to pick one from the list.
+- **Keep or undo** the whole file from the bar, or every file at once from the list.
+- **Next** appears when the open file is done and takes you to the next one.
+- **Drag it** anywhere in the window. Double-click it to put it back at the bottom.
+
 ## Timeline
 
-<img src="docs/timeline.png" alt="The Timeline in the sidebar, with one change opened as before and after" width="100%">
+<img src="docs/timeline.gif" alt="The Timeline shows what each agent changed. The pointer opens two changes, reverts one, and the removed line is back in the file." width="100%">
 
 The Timeline lists what each agent changed in the open folder over the last 5 days, when, and whether you kept it. Changes made for the same request sit together under one time range, so you can see what belongs to which prompt. Click a row to see both versions side by side.
 
